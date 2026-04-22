@@ -44,9 +44,10 @@ body {
 }
 
 /* ===== HOVER (3D VỪA ĐẸP) ===== */
-.bg-white:hover,
-.chat-bubble:hover {
-  transform: translateY(calc(var(--depth) * -1)) scale(var(--scale));
+.bg-white:active,
+.chat-bubble:active {
+  transform: none;
+
 
   box-shadow:
     calc(var(--depth) * 2) calc(var(--depth) * 2) calc(var(--depth) * 3)
@@ -59,8 +60,7 @@ body {
 /* ===== CLICK ===== */
 .bg-white:active,
 .chat-bubble:active {
-  transform: translateY(calc(var(--depth) * -1.5))
-    scale(calc(var(--scale) + 0.02));
+  transform: none;
 }
 
 /* ===== BUTTON ===== */

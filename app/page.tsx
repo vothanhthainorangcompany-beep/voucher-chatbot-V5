@@ -1,6 +1,20 @@
 "use client";
 
 import React, { useMemo, useRef, useState, useEffect } from "react";
+const getStorageKey = (employeeId: string) => {
+  const userId = getUserId();
+  return `chatbot_state_${userId}_${employeeId}`;
+};
+const getUserId = () => {
+  let id = localStorage.getItem("user_id");
+
+  if (!id) {
+    id = "user_" + Math.random().toString(36).substring(2, 10);
+    localStorage.setItem("user_id", id);
+  }
+
+  return id;
+};
 const highlightText = (text: string) => {
   const parts = [];
   let lastIndex = 0;
@@ -544,24 +558,63 @@ export default function VoucherChatbotMVP() {
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [chat]);
-  const hasRun = useRef(false);
+  // const hasRun = useRef(false);
 
   useEffect(() => {
-    if (hasRun.current) return;
-    hasRun.current = true;
+    const init = async () => {
+      // 🔥 1. LẤY USER CUỐI
+      const lastUser = localStorage.getItem(`last_employee_id_${getUserId()}`);
 
-    const runIntro = async () => {
+      if (lastUser) {
+        const saved = localStorage.getItem(getStorageKey(lastUser));
+
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          // 🔥 FIX DONE
+          if (parsed.flowState === "done") {
+            localStorage.removeItem(getStorageKey(lastUser));
+            localStorage.removeItem(`last_employee_id_${getUserId()}`);
+          }
+
+          const RESUME_ALLOWED = [
+            "awaiting_name",
+            "awaiting_phone",
+            "awaiting_branch",
+            "awaiting_image",
+            "awaiting_life4cut",
+            "awaiting_token",
+            "awaiting_email",
+          ];
+
+          if (RESUME_ALLOWED.includes(parsed.flowState)) {
+            setEmployeeId(lastUser); // 🔥 CỰC QUAN TRỌNG
+
+            setChat(parsed.chat || []);
+            setFlowState(parsed.flowState);
+            setCustomerName(parsed.customerName || "");
+            setCustomerPhone(parsed.customerPhone || "");
+            setSelectedBranch(parsed.selectedBranch || null);
+            setVoucherImage(parsed.voucherImage || "");
+            setSavedLife4CutLink(parsed.savedLife4CutLink || "");
+            setSavedVoucher(parsed.savedVoucher || "");
+
+            return; // 🔥 CHẶN INTRO
+          }
+        }
+      }
+
+      // 👉 KHÔNG có state → chạy intro
       for (const item of INITIAL_CHAT) {
         await typeMessage(item.text);
         await new Promise((res) => setTimeout(res, 300));
       }
 
-      // 👉 set đúng flow sau intro
       setFlowState("awaiting_employee");
     };
 
-    runIntro();
+    init();
   }, []);
+
   useEffect(() => {
     console.log("🔥 selectedBranch STATE:", selectedBranch);
   }, [selectedBranch]);
@@ -595,6 +648,35 @@ export default function VoucherChatbotMVP() {
   };
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+  useEffect(() => {
+    const state = {
+      chat,
+      flowState,
+      customerName,
+      customerPhone,
+      selectedBranch,
+      voucherImage,
+      savedLife4CutLink,
+      savedVoucher,
+      employeeId,
+    };
+
+    if (employeeId) {
+      localStorage.setItem(getStorageKey(employeeId), JSON.stringify(state));
+      // 🔥 THÊM DÒNG NÀY
+      localStorage.setItem(`last_employee_id_${getUserId()}`, employeeId);
+    }
+  }, [
+    chat,
+    flowState,
+    customerName,
+    customerPhone,
+    selectedBranch,
+    voucherImage,
+    savedLife4CutLink,
+    savedVoucher,
+    employeeId,
+  ]);
   const currentEmployee = useMemo<Employee>(() => {
     return EMPLOYEES.find((item) => item.id === employeeId) || EMPLOYEES[0];
   }, [employeeId]);
@@ -774,8 +856,9 @@ export default function VoucherChatbotMVP() {
         }
 
         setEmployeeId(emp);
+        setChat([]);
 
-        await typeMessage("✅ Đã nhận mã nhận viên");
+        await typeMessage("✅ Đã nhận mã nhân viên");
         await typeMessage("👤 Anh/chị ơi, vui lòng cho em xin TÊN mình nhé");
 
         setFlowState("awaiting_name");
@@ -834,6 +917,8 @@ export default function VoucherChatbotMVP() {
       );
 
       setFlowState("done");
+      localStorage.removeItem(getStorageKey(employeeId));
+      localStorage.removeItem("last_employee_id");
       return;
     }
     if (!rawMessage || loading || isBotTyping) return;
@@ -1023,7 +1108,16 @@ export default function VoucherChatbotMVP() {
   };
   return (
     <div className="h-dvh bg-slate-100 p-2 md:p-3">
-      <div className="mx-auto h-full max-w-[380px] overflow-hidden rounded-[29px] border border-slate-800 bg-white shadow-smsoft-card">
+      <div
+        className="
+mx-auto h-full max-w-[420px] w-full
+rounded-[32px]
+border border-white/40
+bg-[#F3DDE5]
+shadow-[0_20px_60px_rgba(0,0,0,0.25),0_5px_15px_rgba(0,0,0,0.15)]
+overflow-hidden
+"
+      >
         <div className="grid h-full grid-cols-12">
           <aside className="hidden">
             <div className="border-b-2 border-pink-200 px-4 py-4 bg-gradient-to-r from-pink-50 to-pink-100 shadow-sm">
@@ -1081,7 +1175,17 @@ export default function VoucherChatbotMVP() {
           </aside>
 
           <main className="col-span-12 flex min-h-0 h-full overflow-hidden flex-col">
-            <div className="flex items-center w-full px-4 py-3 bg-[#F6E6EA] border-b border-white/30 shadow-sm gap-[20px]">
+            <div
+              className="
+flex items-center w-full px-4 py-3
+bg-[#F6E6EA]
+rounded-b-2xl
+border border-white/40
+shadow-[0_8px_25px_rgba(0,0,0,0.15),0_2px_6px_rgba(0,0,0,0.08)]
+backdrop-blur-sm
+gap-[20px]
+"
+            >
               <div className="flex items-center whitespace-nowrap gap-2 flex-1">
                 <div className="w-7 h-7 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center shadow-md">
                   ✨
@@ -1149,7 +1253,7 @@ export default function VoucherChatbotMVP() {
                           ? "rounded-2xl bg-white text-slate-800 shadow-sm border border-slate300 rounded-bl-md font-medium"
                           : msg.role === "system"
                             ? "rounded-2xl bg-slate-100 text-slate-800 border border-slate-300 rounded-bl-md"
-                            : "bg-blue-200 from-purple-800 via-fuchsia-500 to-pink-500 shadow-md px-2 py-2 rounded-br-md"
+                            : "bg-[#cfe1f7] px-3 py-2 rounded-2xl rounded-br-md shadow-none"
                       }`}
                     >
                       {/* Đoạn này để tin nhắn có dạng list và xuống dòng được */}
@@ -1286,9 +1390,7 @@ export default function VoucherChatbotMVP() {
 
                               {/* ✅ CHECK ICON USER */}
                               {msg.role === "customer" && (
-                                <div className="text-[12px] text-gray-500 text-right mt-0">
-                                  ✔
-                                </div>
+                                <div className="text-[12px] text-gray-500 text mt-0"></div>
                               )}
                             </>
                           );
@@ -1342,11 +1444,12 @@ export default function VoucherChatbotMVP() {
             <div
               className="
 shrink-0
-bg-white/50 backdrop-blur-2xl
-border-t border-white/40
+bg-[#F6E6EA]
 px-5 py-3
-shadow-[0_-15px_60px_rgba(255,77,141,0.25)]
 rounded-t-3xl
+border border-white/40
+shadow-[0_-8px_25px_rgba(0,0,0,0.2),0_-2px_6px_rgba(0,0,0,0.1)]
+backdrop-blur-md
 "
             >
               <div className="mx-auto w-full max-w-[380px] relative">
@@ -1525,12 +1628,16 @@ hover:scale-110 transition
 
                   <div
                     className="
- flex-2
+ flex-1
 rounded-full
 bg-white
-px-3 py-1
+px-2
+h-[28px]
+flex items-center
+overflow-hidden
 border border-pink-500
-shadow-[0_2px_6px_rgba(236,72,153,0.2)]"
+shadow-[0_2px_6px_rgba(236,72,153,0.2)]
+"
                   >
                     <input
                       value={customerInput}
@@ -1555,7 +1662,7 @@ shadow-[0_2px_6px_rgba(236,72,153,0.2)]"
                             ? "Nhập thông tin tại đây..."
                             : ""
                       }
-                      className="w-full bg-transparent outline-none disabled:text-slate-400"
+                      className="w-full bg-transparent outline-none text-[11px] leading-[1] py-[2px] disabled:text-slate-400"
                     />
                   </div>
 
